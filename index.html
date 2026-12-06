@@ -66,6 +66,7 @@ async function connectArduino(){
   try{
     darPort=await navigator.serial.requestPort();
     await darPort.open({baudRate:9600});
+    darWriter=darPort.writable.getWriter();
     document.getElementById("arduino-status").textContent="الأردوينو متصل";
     document.getElementById("arduino-indicator").textContent="🟢";
     document.getElementById("arduino-connect").textContent="قطع الاتصال";
@@ -107,8 +108,9 @@ function processArduinoLine(line){
 async function disconnectArduino(){
   darKeepReading=false;
   try{if(darReader){await darReader.cancel();darReader.releaseLock()}}catch(e){}
+  try{if(darWriter){darWriter.releaseLock()}}catch(e){}
   try{if(darPort)await darPort.close()}catch(e){}
-  darReader=null;darPort=null;
+  darReader=null;darWriter=null;darPort=null;
   document.getElementById("arduino-status").textContent="الأردوينو غير متصل";
   document.getElementById("arduino-indicator").textContent="⚪";
   document.getElementById("arduino-connect").textContent="ربط الأردوينو عبر USB";
