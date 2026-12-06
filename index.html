@@ -78,7 +78,7 @@ async function connectArduino(){
       const {value,done}=await darReader.read();
       if(done)break;
       buffer+=value;
-      const lines=buffer.split(/\\r?\\n/);
+      const lines=buffer.split(/\r?\n/);
       buffer=lines.pop()||"";
       for(const line of lines) processArduinoLine(line.trim());
     }
@@ -92,7 +92,7 @@ async function connectArduino(){
   }
 }
 function processArduinoLine(line){
-  const match=line.match(/Distance:\\s*([0-9]+(?:\\.[0-9]+)?)\\s*cm/i);
+  const match=line.match(/Distance:\s*([0-9]+(?:\.[0-9]+)?)\s*cm/i);
   if(match){
     const d=Number(match[1]);
     document.getElementById("distance-value").textContent=d.toFixed(1)+" cm";
