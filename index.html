@@ -58,7 +58,8 @@ function saveUrl(){let v=document.getElementById("haurl").value.trim();try{let u
 try{let v=localStorage.getItem("dar_ha_url");if(v){document.getElementById("haurl").value=v;document.getElementById("saved").textContent="العنوان محفوظ محلياً"}}catch(e){}
 
 // اتصال USB عبر Web Serial وقراءة مخرجات الكود الحالي
-let darPort=null, darReader=null, darWriter=null, darKeepReading=false;\nasync function sendArduinoCommand(command){if(!darWriter)return;try{await darWriter.write(new TextEncoder().encode(command+"\\n"));document.getElementById("physical-led").textContent=command==="LED:ON"?"مضاءة":command==="LED:OFF"?"مطفأة":"تلقائي";}catch(err){say("تعذر إرسال الأمر للأردوينو: "+err.message)}}
+let darPort=null, darReader=null, darWriter=null, darKeepReading=false;
+async function sendArduinoCommand(command){if(!darWriter)return;try{await darWriter.write(new TextEncoder().encode(command+"\n"));document.getElementById("physical-led").textContent=command==="LED:ON"?"مضاءة":command==="LED:OFF"?"مطفأة":"تلقائي";}catch(err){say("تعذر إرسال الأمر للأردوينو: "+err.message)}}
 async function connectArduino(){
   if(!("serial" in navigator)){say("المتصفح لا يدعم الاتصال التسلسلي");return}
   if(darPort){await disconnectArduino();return}
