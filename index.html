@@ -38,7 +38,7 @@ const people={living:0,bedroom:0,kitchen:0,bath:0},timers={living:null,bedroom:n
 const manual={light:false,ac:false,tv:false,lock:false};let room="living",emptyTimer=null;
 function say(t){let e=document.getElementById("toast");e.textContent=t;e.style.display="block";setTimeout(()=>e.style.display="none",2100)}
 function device(id,on){let b=document.querySelector('[aria-label="تبديل '+({light:"الإضاءة",ac:"المكيف",tv:"التلفاز",lock:"قفل الباب"}[id])+'"]');if(!b)return;b.classList.toggle("on",on);document.getElementById("state-"+id).textContent=id==="lock"?(on?"مفتوح":"مقفل"):(on?"يعمل":"متوقف")}
-function toggle(b,id){let on=!b.classList.contains("on");manual[id]=true;device(id,on);say("تم التغيير يدوياً، وستحترم الأتمتة اختيارك")}
+function toggle(b,id){let on=!b.classList.contains("on");manual[id]=true;device(id,on);if(id==="light"&&darPort)sendArduinoCommand(on?"LED:ON":"LED:OFF");say("تم التغيير يدوياً، وستحترم الأتمتة اختيارك")}
 function setMode(id){document.querySelectorAll(".mode").forEach(e=>e.classList.remove("active"));document.getElementById("mode-"+id).classList.add("active");
  const plans={home:{light:true,ac:true,tv:false,lock:false},sleep:{light:false,ac:true,tv:false,lock:false},away:{light:false,ac:false,tv:false,lock:false},guest:{light:true,ac:true,tv:true,lock:false}};
  Object.entries(plans[id]).forEach(([k,v])=>{if(!manual[k])device(k,v)});say("تم تفعيل "+({home:"مود المنزل",sleep:"مود النوم",away:"مود المغادرة",guest:"مود الضيوف"}[id])+" تجريبياً")}
@@ -53,12 +53,12 @@ function changePeople(delta){if(delta<0&&people[room]===0){say("لا يوجد أ
  if(totalPeople()>0){if(!manual.light)device("light",true);document.getElementById("timer-label").textContent="يوجد حضور في المنزل · الإضاءة التلقائية حسب الحضور"}
  else{document.getElementById("timer-label").textContent="المنزل خالٍ · سيتم إيقاف الإضاءة بعد 60 ثانية";emptyTimer=setTimeout(()=>{if(totalPeople()===0&&!manual.light){device("light",false);say("تم إيقاف الإضاءة بعد خلو المنزل 60 ثانية")}document.getElementById("timer-label").textContent="انتهت مهلة الإيقاف · يمكنك تسجيل دخول جديد";emptyTimer=null},60000)}
  say(delta>0?"تم تسجيل دخول شخص":"تم تسجيل خروج شخص")}
-function resumeAutomation(){Object.keys(manual).forEach(k=>manual[k]=false);say("عادت أولوية التحكم التلقائي");if(totalPeople()>0)device("light",true);else{if(emptyTimer)clearTimeout(emptyTimer);document.getElementById("timer-label").textContent="المنزل خالٍ · سيتم إيقاف الإضاءة بعد 60 ثانية";emptyTimer=setTimeout(()=>{if(totalPeople()===0)device("light",false);document.getElementById("timer-label").textContent="انتهت مهلة الإيقاف";emptyTimer=null},60000)}}
+function resumeAutomation(){Object.keys(manual).forEach(k=>manual[k]=false);if(darPort)sendArduinoCommand("LED:AUTO");say("عادت أولوية التحكم التلقائي");if(totalPeople()>0)device("light",true);else{if(emptyTimer)clearTimeout(emptyTimer);document.getElementById("timer-label").textContent="المنزل خالٍ · سيتم إيقاف الإضاءة بعد 60 ثانية";emptyTimer=setTimeout(()=>{if(totalPeople()===0)device("light",false);document.getElementById("timer-label").textContent="انتهت مهلة الإيقاف";emptyTimer=null},60000)}}
 function saveUrl(){let v=document.getElementById("haurl").value.trim();try{let u=new URL(v);localStorage.setItem("dar_ha_url",u.href);document.getElementById("saved").textContent="تم حفظ العنوان · لم يتم اختبار الاتصال";say("تم حفظ العنوان")}catch(e){say("أدخل عنواناً صحيحاً يبدأ بـ http أو https")}}
 try{let v=localStorage.getItem("dar_ha_url");if(v){document.getElementById("haurl").value=v;document.getElementById("saved").textContent="العنوان محفوظ محلياً"}}catch(e){}
 
 // اتصال USB عبر Web Serial وقراءة مخرجات الكود الحالي
-let darPort=null, darReader=null, darKeepReading=false;
+let darPort=null, darReader=null, darWriter=null, darKeepReading=false;\nasync function sendArduinoCommand(command){if(!darWriter)return;try{await darWriter.write(new TextEncoder().encode(command+"\\n"));document.getElementById("physical-led").textContent=command==="LED:ON"?"مضاءة":command==="LED:OFF"?"مطفأة":"تلقائي";}catch(err){say("تعذر إرسال الأمر للأردوينو: "+err.message)}}
 async function connectArduino(){
   if(!("serial" in navigator)){say("المتصفح لا يدعم الاتصال التسلسلي");return}
   if(darPort){await disconnectArduino();return}
