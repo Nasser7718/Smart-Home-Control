@@ -19,6 +19,7 @@ label{display:block;color:var(--muted);font-size:12px;margin:12px 0 7px}input{wi
 </style></head><body>
 <header><div class="brand"><div class="logo">⌂</div><div><h1>دار</h1><small>DAR SMART HOME</small></div></div><button class="gear" onclick="document.getElementById('settings').scrollIntoView({behavior:'smooth'})">⚙</button></header>
 <div class="hero"><span class="eyebrow">منزلك… أقرب إلى الذكاء</span><h2>أهلاً بك في دار</h2><p>تحكّم بأجهزتك، تابع غرفك، واختر المود المناسب لأجواء منزلك.</p><span class="status">● وضع تجريبي · Home Assistant غير مربوط</span></div>
+<section id="arduino"><div class="head"><h2>اتصال المجسم</h2><span class="muted">Arduino UNO · USB</span></div><div class="settings"><div class="presencebox"><span id="arduino-status">الأردوينو غير متصل</span><span id="arduino-indicator">⚪</span></div><div class="presencebox" style="margin-top:10px"><span>قراءة حساس المسافة</span><b id="distance-value" style="color:var(--gold2)">— cm</b></div><div class="presencebox" style="margin-top:10px"><span>حالة اللمبة الفعلية</span><b id="physical-led" style="color:var(--gold2)">غير معروفة</b></div><button class="primary" id="arduino-connect" style="margin-top:12px" onclick="connectArduino()">ربط الأردوينو عبر USB</button><p class="note">اترك Arduino IDE Serial Monitor مغلقاً أثناء الاتصال. عند ظهور نافذة كروم اختر منفذ Arduino (COM5 غالباً) ثم اضغط Connect.</p></div></section>
 <section><div class="head"><h2>غرف المنزل</h2><span class="muted">مراقبة الحضور</span></div><div class="grid">
 <div class="card"><div class="roomtop"><span class="emoji">🛋️</span><span class="presence" id="sensor-living">● لا يوجد حضور</span></div><div class="roomname">الصالة</div><small>مستشعر حضور · تجريبي</small></div><div class="card"><div class="roomtop"><span class="emoji">🛏️</span><span class="presence" id="sensor-bedroom">● لا يوجد حضور</span></div><div class="roomname">غرفة النوم</div><small>مستشعر حضور · تجريبي</small></div><div class="card"><div class="roomtop"><span class="emoji">🍽️</span><span class="presence" id="sensor-kitchen">● لا يوجد حضور</span></div><div class="roomname">المطبخ</div><small>مستشعر حضور · تجريبي</small></div><div class="card"><div class="roomtop"><span class="emoji">🚿</span><span class="presence" id="sensor-bath">● لا يوجد حضور</span></div><div class="roomname">دورة المياه</div><small>مستشعر حضور · تجريبي</small></div>
 </div></section>
@@ -55,5 +56,63 @@ function changePeople(delta){if(delta<0&&people[room]===0){say("لا يوجد أ
 function resumeAutomation(){Object.keys(manual).forEach(k=>manual[k]=false);say("عادت أولوية التحكم التلقائي");if(totalPeople()>0)device("light",true);else{if(emptyTimer)clearTimeout(emptyTimer);document.getElementById("timer-label").textContent="المنزل خالٍ · سيتم إيقاف الإضاءة بعد 60 ثانية";emptyTimer=setTimeout(()=>{if(totalPeople()===0)device("light",false);document.getElementById("timer-label").textContent="انتهت مهلة الإيقاف";emptyTimer=null},60000)}}
 function saveUrl(){let v=document.getElementById("haurl").value.trim();try{let u=new URL(v);localStorage.setItem("dar_ha_url",u.href);document.getElementById("saved").textContent="تم حفظ العنوان · لم يتم اختبار الاتصال";say("تم حفظ العنوان")}catch(e){say("أدخل عنواناً صحيحاً يبدأ بـ http أو https")}}
 try{let v=localStorage.getItem("dar_ha_url");if(v){document.getElementById("haurl").value=v;document.getElementById("saved").textContent="العنوان محفوظ محلياً"}}catch(e){}
+
+// اتصال USB عبر Web Serial وقراءة مخرجات الكود الحالي
+let darPort=null, darReader=null, darKeepReading=false;
+async function connectArduino(){
+  if(!("serial" in navigator)){say("المتصفح لا يدعم الاتصال التسلسلي");return}
+  if(darPort){await disconnectArduino();return}
+  try{
+    darPort=await navigator.serial.requestPort();
+    await darPort.open({baudRate:9600});
+    document.getElementById("arduino-status").textContent="الأردوينو متصل";
+    document.getElementById("arduino-indicator").textContent="🟢";
+    document.getElementById("arduino-connect").textContent="قطع الاتصال";
+    say("تم الاتصال بالأردوينو");
+    darKeepReading=true;
+    const decoder=new TextDecoderStream();
+    const closed=darPort.readable.pipeTo(decoder.writable);
+    darReader=decoder.readable.getReader();
+    let buffer="";
+    while(darKeepReading){
+      const {value,done}=await darReader.read();
+      if(done)break;
+      buffer+=value;
+      const lines=buffer.split(/\\r?\\n/);
+      buffer=lines.pop()||"";
+      for(const line of lines) processArduinoLine(line.trim());
+    }
+    await closed.catch(()=>{});
+  }catch(err){
+    document.getElementById("arduino-status").textContent="تعذر الاتصال";
+    document.getElementById("arduino-indicator").textContent="🔴";
+    document.getElementById("arduino-connect").textContent="إعادة المحاولة";
+    say(err.name==="NotFoundError"?"لم يتم اختيار منفذ":"تعذر الاتصال: "+err.message);
+    darPort=null;
+  }
+}
+function processArduinoLine(line){
+  const match=line.match(/Distance:\\s*([0-9]+(?:\\.[0-9]+)?)\\s*cm/i);
+  if(match){
+    const d=Number(match[1]);
+    document.getElementById("distance-value").textContent=d.toFixed(1)+" cm";
+    const on=d<=30;
+    document.getElementById("physical-led").textContent=on?"مضاءة":"مطفأة";
+  }else if(/No distance detected/i.test(line)){
+    document.getElementById("distance-value").textContent="لا توجد قراءة";
+    document.getElementById("physical-led").textContent="مطفأة";
+  }
+}
+async function disconnectArduino(){
+  darKeepReading=false;
+  try{if(darReader){await darReader.cancel();darReader.releaseLock()}}catch(e){}
+  try{if(darPort)await darPort.close()}catch(e){}
+  darReader=null;darPort=null;
+  document.getElementById("arduino-status").textContent="الأردوينو غير متصل";
+  document.getElementById("arduino-indicator").textContent="⚪";
+  document.getElementById("arduino-connect").textContent="ربط الأردوينو عبر USB";
+  say("تم قطع الاتصال");
+}
+
 if("serviceWorker"in navigator&&location.protocol.startsWith("http"))addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 </script></body></html>
